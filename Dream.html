@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dream - Mirror Text Reflection</title>
+    <!-- Pretendard Variable CDN -->
+    <link rel="stylesheet" as="style" crossorigin
+        href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #e9e9e9;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            font-family: 'Pretendard Variable', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            user-select: none;
+        }
+
+        #app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        svg {
+            display: block;
+            width: 90vmin;
+            height: 90vmin;
+            max-width: 700px;
+            max-height: 700px;
+        }
+
+        /* SVG text styling */
+        text {
+            font-family: 'Pretendard Variable', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+        }
+
+        .interactive-bar {
+            transition: stroke-width 0.2s, stroke 0.2s;
+            cursor: pointer;
+        }
+
+        .interactive-bar:hover {
+            stroke-width: 5px;
+            stroke: #d90429;
+        }
+
+        .interactive-text {
+            transition: fill 0.2s;
+            cursor: pointer;
+        }
+
+        .interactive-text:hover {
+            fill: #d90429;
+        }
+
+        /* Absolute Overlay Input styling */
+        .hidden-input {
+            position: absolute;
+            display: none;
+            border: none;
+            background: transparent;
+            outline: none;
+            padding: 0;
+            margin: 0;
+            color: #000;
+            font-family: 'Pretendard Variable', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            caret-color: #ff0000;
+            z-index: 10;
+        }
+
+        #dream-input {
+            font-size: 20px;
+            font-weight: 700;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <!-- Overlay input field that aligns dynamically over SVG coordinates -->
+        <input type="text" id="dream-input" class="hidden-input" placeholder="꿈을 입력하세요..." autocomplete="off">
+
+        <svg viewBox="-300 -300 600 600">
+            <!-- Hidden path for circular text flow (radius = 212) -->
+            <path id="text-path-base" d="M 0,-212 A 212,212 0 0,1 0,212" fill="none" stroke="none" />
+
+            <!-- 4 Intersection Boundary Dots (retaining these to anchor the layout visually) -->
+            <circle cx="0" cy="-200" r="3" fill="black" />
+            <circle cx="200" cy="0" r="3" fill="black" />
+            <circle cx="0" cy="200" r="3" fill="black" />
+            <circle cx="-200" cy="0" r="3" fill="black" />
+
+            <!-- 12 O'Clock Red Bar -->
+            <line x1="0" y1="-200" x2="0" y2="-235" stroke="#ff0000" stroke-width="3.5" stroke-linecap="square"
+                class="interactive-bar" id="top-bar-trigger" />
+
+            <!-- Inner vertical Red Bar -->
+            <line x1="-140" y1="-15" x2="-140" y2="15" stroke="#ff0000" stroke-width="3.5" stroke-linecap="square"
+                class="interactive-bar" id="inner-red-bar" />
+
+            <!-- Ask Here interactive text (aligned vertically via dominant-baseline) -->
+            <text x="-130" y="0" dominant-baseline="central" font-size="20" font-weight="700" fill="black"
+                class="interactive-text" id="ask-text">Ask Here</text>
+
+            <!-- Circular reflected text layers (4 directions) -->
+            <!-- 1. Original (Top Right -> Bottom Right) -->
+            <text font-size="20.5" font-weight="700" fill="black" letter-spacing="-0.5">
+                <textPath href="#text-path-base" startOffset="0%" class="mirror-path-target">꿈은 자기를 향해 가는 무의식의 지도
+                </textPath>
+            </text>
+
+            <!-- 2. Horizontal Mirror Y-axis (Top Left -> Bottom Left) -->
+            <g transform="scale(-1, 1)">
+                <text font-size="20.5" font-weight="700" fill="black" letter-spacing="-0.5">
+                    <textPath href="#text-path-base" startOffset="0%" class="mirror-path-target">꿈은 자기를 향해 가는 무의식의 지도
+                    </textPath>
+                </text>
+            </g>
+
+            <!-- 3. Vertical Mirror X-axis (Bottom Right -> Top Right) -->
+            <g transform="scale(1, -1)">
+                <text font-size="20.5" font-weight="700" fill="black" letter-spacing="-0.5">
+                    <textPath href="#text-path-base" startOffset="0%" class="mirror-path-target">꿈은 자기를 향해 가는 무의식의 지도
+                    </textPath>
+                </text>
+            </g>
+
+            <!-- 4. Diagonal/Point Mirror Origin (Bottom Left -> Top Left) -->
+            <g transform="scale(-1, -1)">
+                <text font-size="20.5" font-weight="700" fill="black" letter-spacing="-0.5">
+                    <textPath href="#text-path-base" startOffset="0%" class="mirror-path-target">꿈은 자기를 향해 가는 무의식의 지도
+                    </textPath>
+                </text>
+            </g>
+        </svg>
+    </div>
+
+    <script>
+        // DOM Elements
+        const appContainer = document.getElementById('app');
+        const topBarTrigger = document.getElementById('top-bar-trigger');
+        const innerRedBar = document.getElementById('inner-red-bar');
+        const askText = document.getElementById('ask-text');
+        const dreamInput = document.getElementById('dream-input');
+        const mirrorPathTargets = document.querySelectorAll('.mirror-path-target');
+
+        // Hover linkages between inner red bar and text
+        innerRedBar.addEventListener('mouseenter', () => {
+            innerRedBar.style.stroke = '#d90429';
+            innerRedBar.style.strokeWidth = '5px';
+            askText.style.fill = '#d90429';
+        });
+        innerRedBar.addEventListener('mouseleave', () => {
+            innerRedBar.style.stroke = '#ff0000';
+            innerRedBar.style.strokeWidth = '3.5px';
+            askText.style.fill = 'black';
+        });
+        askText.addEventListener('mouseenter', () => {
+            innerRedBar.style.stroke = '#d90429';
+            innerRedBar.style.strokeWidth = '5px';
+            askText.style.fill = '#d90429';
+        });
+        askText.addEventListener('mouseleave', () => {
+            innerRedBar.style.stroke = '#ff0000';
+            innerRedBar.style.strokeWidth = '3.5px';
+            askText.style.fill = 'black';
+        });
+
+        // Initial default text
+        const defaultText = "꿈은 자기를 향해 가는 무의식의 지도";
+        let lastInputText = "";
+
+        // Get absolute layout coords of SVG elements on the screen to align HTML inputs perfectly
+        function getSVGElementCoords(svgElement) {
+            const bbox = svgElement.getBoundingClientRect();
+            const containerRect = appContainer.getBoundingClientRect();
+            return {
+                left: bbox.left - containerRect.left,
+                top: bbox.top - containerRect.top,
+                width: bbox.width,
+                height: bbox.height
+            };
+        }
+
+        // Setup mirror text nicely without overlapping
+        function updateCircumferenceText(text) {
+            const rawText = text.trim() || defaultText;
+            mirrorPathTargets.forEach(path => {
+                path.textContent = rawText;
+            });
+        }
+
+        // Trigger Dream Input at the position of "Ask Here" text
+        function showDreamInput() {
+            const coords = getSVGElementCoords(askText);
+
+            // Position the input exactly on top of the text
+            dreamInput.style.left = `${coords.left}px`;
+            dreamInput.style.top = `${coords.top - 1}px`;
+            dreamInput.style.width = `280px`; // Fixed comfortable width to type long sentences
+            dreamInput.style.height = `${coords.height + 4}px`;
+            dreamInput.style.display = 'block';
+
+            dreamInput.value = lastInputText;
+            dreamInput.focus();
+
+            // Hide the placeholder SVG text while typing to prevent overlap
+            askText.style.opacity = '0';
+        }
+
+        // Bind interactive elements to launch inputs
+        topBarTrigger.addEventListener('click', showDreamInput);
+        innerRedBar.addEventListener('click', showDreamInput);
+        askText.addEventListener('click', showDreamInput);
+
+        // Handle live updates as user types the dream
+        dreamInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            updateCircumferenceText(val);
+        });
+
+        // Save dream input on Enter or blur
+        dreamInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                dreamInput.blur();
+            }
+        });
+
+        dreamInput.addEventListener('blur', () => {
+            const val = dreamInput.value.trim();
+            dreamInput.style.display = 'none';
+            askText.style.opacity = '1';
+
+            if (val) {
+                lastInputText = val;
+                askText.textContent = val;
+            } else {
+                lastInputText = "";
+                askText.textContent = "Ask Here";
+            }
+        });
+
+        // Initialize display with default circle text
+        updateCircumferenceText(defaultText);
+    </script>
+</body>
+
+</html>

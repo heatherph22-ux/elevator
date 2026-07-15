@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>조형적 균형과 선형 동세 (반전)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+            /* 부드러운 밝은 백그라운드 */
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="artCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('artCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 해상도를 선명하게 맞추기 위한 설정
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let angle = 0;
+
+        function draw() {
+            // 잔상 없이 매 프레임 배경을 깨끗이 지움 (완전 화이트)
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            // 화면을 가득 채우기 위해 가로/세로 중 큰 치수를 기준으로 확장된 반지름 사용
+            const maxRadius = Math.max(canvas.width, canvas.height) * 0.65;
+
+            angle += 0.004; // 움직임의 속도를 약간 조절하여 안정감 부여
+
+            // 1. 방사형 그리드망 (균형의 중심을 받쳐주는 은은한 기준선 - 화면 끝까지 연장)
+            const radialLines = 16;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.lineWidth = 0.5;
+            for (let k = 0; k < radialLines; k++) {
+                const radAngle = (Math.PI * 2 / radialLines) * k;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(centerX + Math.cos(radAngle) * maxRadius * 1.1, centerY + Math.sin(radAngle) * maxRadius * 1.1);
+                ctx.stroke();
+            }
+
+            // 2. 다중 타원 교차 궤도 (굵고 선명한 검은색 볼드 링)
+            const points = [];
+            const orbitCount = 18; // 18개의 조밀한 다중 궤도
+
+            for (let i = 1; i <= orbitCount; i++) {
+                const rx = (maxRadius / orbitCount) * i;
+                const ry = rx * 0.65; // 균형감 있는 타원 비
+                const rot = (Math.PI / orbitCount) * i + angle * 0.04; // 각 타원의 고유 느린 회전각
+
+                ctx.beginPath();
+                // 궤도 선을 굵고 진한 검은색(#000000)으로 강렬하게 연출
+                ctx.strokeStyle = `rgba(0, 0, 0, ${0.25 + (i * 0.035)})`;
+                ctx.lineWidth = 1.2 + (i * 0.05); // 외곽으로 갈수록 선이 미세하게 두꺼워짐
+                ctx.ellipse(centerX, centerY, rx, ry, rot, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 궤도 위를 공전하는 점들 계산 (중심부에 가까울수록 속도가 빨라지는 케플러 물리 모티브)
+                if (i > 1) {
+                    const t = angle * (1.6 - i * 0.07);
+                    const localX = rx * Math.cos(t);
+                    const localY = ry * Math.sin(t);
+
+                    // 타원 회전 행렬 적용
+                    const pointX = centerX + localX * Math.cos(rot) - localY * Math.sin(rot);
+                    const pointY = centerY + localX * Math.sin(rot) + localY * Math.cos(rot);
+
+                    points.push({
+                        x: pointX,
+                        y: pointY,
+                        orbitIndex: i
+                    });
+                }
+            }
+
+            // 3. 점들 간의 거리 상호작용 (중력 수렴 및 유기적 연결 팽창)
+            for (let i = 0; i < points.length; i++) {
+                for (let j = i + 1; j < points.length; j++) {
+                    const dx = points[i].x - points[j].x;
+                    const dy = points[i].y - points[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+
+                    // 궤도가 거대해졌으므로 인장 거리를 이에 맞추어 확장
+                    const threshold = maxRadius * 0.35;
+                    if (dist < threshold) {
+                        const strength = 1 - dist / threshold;
+
+                        // 자석에 이끌리듯 팽창하는 짙은 검은색 보조선
+                        ctx.beginPath();
+                        ctx.strokeStyle = `rgba(0, 0, 0, ${strength * 0.7})`;
+                        ctx.lineWidth = 0.8 + strength * 2.2; // 인접할수록 대담하게 굵어짐
+                        ctx.moveTo(points[i].x, points[i].y);
+                        ctx.lineTo(points[j].x, points[j].y);
+                        ctx.stroke();
+
+                        // 두 힘의 교착 중심점에 진한 도트 생성 (유기적 팽창 도트)
+                        const midX = (points[i].x + points[j].x) / 2;
+                        const midY = (points[i].y + points[j].y) / 2;
+                        ctx.beginPath();
+                        ctx.fillStyle = `rgba(0, 0, 0, ${0.45 + strength * 0.55})`;
+                        ctx.arc(midX, midY, 2.0 + strength * 4.0, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        // 물리적 균형점에 은은한 shadow 효과 추가
+                        if (strength > 0.5) {
+                            ctx.save();
+                            ctx.shadowColor = '#000000';
+                            ctx.shadowBlur = 8 * strength;
+                            ctx.beginPath();
+                            ctx.arc(midX, midY, 1.5 + strength * 2.0, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.restore();
+                        }
+                    }
+                }
+            }
+
+            // 4. 공전하는 각 궤도의 주점(Main Points)들을 짙은 검정색으로 묘사
+            points.forEach(p => {
+                ctx.beginPath();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+
+</html>

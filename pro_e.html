@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elevation - Enhanced 3D Glass Geometry</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #ffffff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: url('unknown.jpg') no-repeat center center;
+            background-size: cover;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <canvas id="elevatorCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('elevatorCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+        let centerX, centerY;
+
+        const fov = 800;
+        const cameraZ = 350;
+        const cameraY = -180;
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            centerX = width / 2;
+            centerY = height / 2 - 10;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let time = 0;
+
+        // 3D 원근 투영 함수
+        function project(x, y, z) {
+            const scale = fov / (fov + z + cameraZ);
+            return {
+                x: centerX + x * scale,
+                y: centerY + (y - cameraY) * scale,
+                scale: scale
+            };
+        }
+
+        // 3D 4각 패널 그리기
+        function drawQuad(p1, p2, p3, p4, fillStyle, strokeStyle, lineWidth = 1) {
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.lineTo(p4.x, p4.y);
+            ctx.closePath();
+
+            if (fillStyle) {
+                ctx.fillStyle = fillStyle;
+                ctx.fill();
+            }
+            if (strokeStyle) {
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        const drawFace = drawQuad;
+
+        // 3D 원형 링(Ring) 그리기 (수평 링 기준)
+        function draw3DRing(cx, cy, cz, r, fillStyle, strokeStyle, lineWidth = 1) {
+            ctx.beginPath();
+            const segments = 48; // 더 매끄러운 곡선
+            for (let i = 0; i <= segments; i++) {
+                const angle = (Math.PI * 2 / segments) * i;
+                const pt = project(cx + Math.cos(angle) * r, cy, cz + Math.sin(angle) * r);
+                if (i === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+            if (fillStyle) { ctx.fillStyle = fillStyle; ctx.fill(); }
+            if (strokeStyle) { ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.stroke(); }
+        }
+
+        // X-Y 평면상에 세워진 3D 회전 도르래 휠 렌더링
+        function draw3DWheelXY(cx, cy, cz, r, rotation, strokeStyle, fillStyle, lineWidth = 1.5) {
+            // 휠 외경 테두리
+            ctx.beginPath();
+            const segments = 36;
+            for (let i = 0; i <= segments; i++) {
+                const angle = (Math.PI * 2 / segments) * i;
+                const pt = project(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, cz);
+                if (i === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+            if (fillStyle) {
+                ctx.fillStyle = fillStyle;
+                ctx.fill();
+            }
+            if (strokeStyle) {
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+
+            // 휠 내경 보강 링
+            ctx.beginPath();
+            for (let i = 0; i <= segments; i++) {
+                const angle = (Math.PI * 2 / segments) * i;
+                const pt = project(cx + Math.cos(angle) * (r * 0.75), cy + Math.sin(angle) * (r * 0.75), cz);
+                if (i === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth * 0.7;
+            ctx.stroke();
+
+            // 회전 스포크 (살)
+            ctx.beginPath();
+            const spokes = 8;
+            const center = project(cx, cy, cz);
+            for (let i = 0; i < spokes; i++) {
+                const angle = (Math.PI * 2 / spokes) * i + rotation;
+                const pt = project(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, cz);
+                ctx.moveTo(center.x, center.y);
+                ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth * 0.6;
+            ctx.stroke();
+
+            // 중앙 허브(축)
+            ctx.beginPath();
+            for (let i = 0; i <= 16; i++) {
+                const angle = (Math.PI * 2 / 16) * i;
+                const pt = project(cx + Math.cos(angle) * (r * 0.2), cy + Math.sin(angle) * (r * 0.2), cz);
+                if (i === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+            ctx.fillStyle = strokeStyle;
+            ctx.fill();
+        }
+
+        // 입체 3D 트러스(Truss) 구조 그리기
+        function draw3DTruss(x, y, z, w, h, d, strokeStyle, lineWidth = 1) {
+            const hw = w / 2;
+            const hh = h / 2;
+            const hd = d / 2;
+
+            // 8개 정점 정의
+            const pts = [
+                project(x - hw, y - hh, z - hd), // 0: 앞좌상
+                project(x + hw, y - hh, z - hd), // 1: 앞우상
+                project(x + hw, y + hh, z - hd), // 2: 앞우하
+                project(x - hw, y + hh, z - hd), // 3: 앞좌하
+                project(x - hw, y - hh, z + hd), // 4: 뒤좌상
+                project(x + hw, y - hh, z + hd), // 5: 뒤우상
+                project(x + hw, y + hh, z + hd), // 6: 뒤우하
+                project(x - hw, y + hh, z + hd)  // 7: 뒤좌하
+            ];
+
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth;
+
+            // 주 프레임 골조
+            const edges = [
+                [0, 1], [1, 2], [2, 3], [3, 0], // 전면
+                [4, 5], [5, 6], [6, 7], [7, 4], // 후면
+                [0, 4], [1, 5], [2, 6], [3, 7]  // 연결부
+            ];
+
+            ctx.beginPath();
+            edges.forEach(edge => {
+                ctx.moveTo(pts[edge[0]].x, pts[edge[0]].y);
+                ctx.lineTo(pts[edge[1]].x, pts[edge[1]].y);
+            });
+            ctx.stroke();
+
+            // 내부 대각 X 브레이싱 지지대 (트러스 질감 극대화)
+            ctx.beginPath();
+            ctx.lineWidth = lineWidth * 0.6;
+            // 전면 X
+            ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.moveTo(pts[1].x, pts[1].y); ctx.lineTo(pts[3].x, pts[3].y);
+            // 후면 X
+            ctx.moveTo(pts[4].x, pts[4].y); ctx.lineTo(pts[6].x, pts[6].y);
+            ctx.moveTo(pts[5].x, pts[5].y); ctx.lineTo(pts[7].x, pts[7].y);
+            // 좌면 X
+            ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[7].x, pts[7].y);
+            ctx.moveTo(pts[3].x, pts[3].y); ctx.lineTo(pts[4].x, pts[4].y);
+            // 우면 X
+            ctx.moveTo(pts[1].x, pts[1].y); ctx.lineTo(pts[6].x, pts[6].y);
+            ctx.moveTo(pts[2].x, pts[2].y); ctx.lineTo(pts[5].x, pts[5].y);
+            ctx.stroke();
+        }
+
+        // 다중 평행 와이어 로프(Ropes) 묶음 그리기
+        function drawRopeBundle(x1, y1, z1, x2, y2, z2, strands = 4, gap = 2.5) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 0.8;
+            for (let i = 0; i < strands; i++) {
+                const offsetZ = (i - (strands - 1) / 2) * gap;
+                const p1 = project(x1, y1, z1 + offsetZ);
+                const p2 = project(x2, y2, z2 + offsetZ);
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            }
+        }
+
+        // 육각/십자 볼트 헤드 그리기
+        function drawBoltHead(x, y, z, strokeColor, fillColor) {
+            const pt = project(x, y, z);
+            // 볼트 외경
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 2.2 * pt.scale, 0, Math.PI * 2);
+            ctx.fillStyle = fillColor || '#475569';
+            ctx.fill();
+            ctx.strokeStyle = strokeColor || '#94a3b8';
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+
+            // 내부 십자 나사선
+            ctx.beginPath();
+            ctx.moveTo(pt.x - 1.2 * pt.scale, pt.y);
+            ctx.lineTo(pt.x + 1.2 * pt.scale, pt.y);
+            ctx.moveTo(pt.x, pt.y - 1.2 * pt.scale);
+            ctx.lineTo(pt.x, pt.y + 1.2 * pt.scale);
+            ctx.strokeStyle = strokeColor || '#cbd5e1';
+            ctx.lineWidth = 0.5;
+            ctx.stroke();
+        }
+
+        // 롤러 가이드(Roller Guide) 장치 드로잉
+        function drawRollerGuide(x, y, z, isLeft) {
+            const size = 10;
+            const dir = isLeft ? 1 : -1;
+
+            // 고정용 삼각 브래킷 프레임
+            const pBase = project(x, y, z);
+            const pTip = project(x + 12 * dir, y, z);
+
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.lineWidth = 1.2;
+            ctx.moveTo(pBase.x, pBase.y);
+            ctx.lineTo(pTip.x, pTip.y);
+            ctx.stroke();
+
+            // 롤러 바퀴 3개 (가이드 레일의 삼면을 지탱)
+            const rollerOffset = [
+                { dx: 12 * dir, dy: -4, dz: 0 },
+                { dx: 12 * dir, dy: 4, dz: 0 },
+                { dx: 16 * dir, dy: 0, dz: 3 }
+            ];
+
+            rollerOffset.forEach(off => {
+                const pt = project(x + off.dx, y + off.dy, z + off.dz);
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 2.5 * pt.scale, 0, Math.PI * 2);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fill();
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 0.5;
+                ctx.stroke();
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+            time += 0.007;
+
+            // 이동 진폭 및 Y 좌표 정의
+            const travelAmplitude = height * 0.35;
+            const elevatorY = Math.sin(time) * travelAmplitude;
+            const counterweightY = -elevatorY;
+            const pulleyRotation = time * 2.2;
+
+            const shaftR = 190;
+            const carR = 135;
+            const carH = 130;
+            const floors = [-520, -260, 0, 260, 520];
+            const segments = 36; // 원통 세그먼트를 36으로 고해상도화
+
+            // --- 1. 샤프트 뒷벽면 유리 및 미세 수평 격자망 (Z > 0) ---
+            for (let f = 0; f < floors.length - 1; f++) {
+                const y1 = floors[f], y2 = floors[f + 1];
+                for (let i = 0; i < segments / 2; i++) {
+                    const a1 = (Math.PI / (segments / 2)) * i;
+                    const a2 = (Math.PI / (segments / 2)) * (i + 1);
+                    const p1 = project(Math.cos(a1) * shaftR, y1, Math.sin(a1) * shaftR);
+                    const p2 = project(Math.cos(a2) * shaftR, y1, Math.sin(a2) * shaftR);
+                    const p3 = project(Math.cos(a2) * shaftR, y2, Math.sin(a2) * shaftR);
+                    const p4 = project(Math.cos(a1) * shaftR, y2, Math.sin(a1) * shaftR);
+
+                    // 은은한 어두운 반투명 뒷유리
+                    drawQuad(p1, p2, p3, p4, 'rgba(255, 255, 255, 0.015)', null);
+                }
+            }
+
+
+
+            // --- 2. 대칭 가이드 레일 (좌우 강철 H-빔 프레임) ---
+            const railLeft1 = project(-shaftR * 0.94, -height * 1.5, 0);
+            const railLeft2 = project(-shaftR * 0.94, height * 1.5, 0);
+            const railRight1 = project(shaftR * 0.94, -height * 1.5, 0);
+            const railRight2 = project(shaftR * 0.94, height * 1.5, 0);
+
+            // H-빔 입체 프레임을 살리기 위해 메인 선과 보조선을 겹쳐 그림
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.7)'; // 스틸 질감 그레이
+            ctx.beginPath();
+            ctx.moveTo(railLeft1.x, railLeft1.y); ctx.lineTo(railLeft2.x, railLeft2.y);
+            ctx.moveTo(railRight1.x, railRight1.y); ctx.lineTo(railRight2.x, railRight2.y);
+            ctx.stroke();
+
+            ctx.lineWidth = 1.0;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)'; // 가이드 레일 전면 하이라이트 엣지
+            ctx.beginPath();
+            ctx.moveTo(railLeft1.x - 2, railLeft1.y); ctx.lineTo(railLeft2.x - 2, railLeft2.y);
+            ctx.moveTo(railRight1.x + 2, railRight1.y); ctx.lineTo(railRight2.x + 2, railRight2.y);
+            ctx.stroke();
+
+
+            // --- 3. 카운터웨이트 (Z축 뒷쪽 수직 프레임) ---
+            const cwW = 18;
+            const cwH = 95;
+            const cwZ = shaftR - 18;
+            const cwp1 = project(-cwW, counterweightY - cwH, cwZ);
+            const cwp2 = project(cwW, counterweightY - cwH, cwZ);
+            const cwp3 = project(cwW, counterweightY + cwH, cwZ);
+            const cwp4 = project(-cwW, counterweightY + cwH, cwZ);
+
+            // 카운터웨이트 외곽 금속 프레임
+            drawFace(cwp1, cwp2, cwp3, cwp4, 'rgba(15, 23, 42, 0.9)', 'rgba(255, 255, 255, 0.45)', 1.0);
+
+            // 카운터웨이트 내부 적재된 강철 밸런스 웨이트 블록(분할선)들
+            for (let wy = counterweightY - cwH + 10; wy < counterweightY + cwH - 5; wy += 12) {
+                const wpL = project(-cwW + 1, wy, cwZ);
+                const wpR = project(cwW - 1, wy, cwZ);
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+                ctx.lineWidth = 2.0;
+                ctx.moveTo(wpL.x, wpL.y); ctx.lineTo(wpR.x, wpR.y);
+                ctx.stroke();
+            }
+
+
+            // --- 4. 카 본체 뒷/측면 어두운 스틸 슬롯 판넬 질감 (Z > 0 및 측면) ---
+            const cy = elevatorY;
+
+            for (let i = 0; i < segments; i++) {
+                const a1 = (Math.PI * 2 / segments) * i;
+                const a2 = (Math.PI * 2 / segments) * (i + 1);
+
+                // 앞문 공간(대략 앞쪽 120도 구간)을 제외하고는 묵직한 다크 스틸 판넬로 렌더링
+                // 앞쪽 열린 구간: Math.PI * 1.15 ~ Math.PI * 1.85 사이
+                const midAngle = (a1 + a2) / 2;
+                const isFrontDoor = (midAngle > Math.PI * 1.25 && midAngle < Math.PI * 1.75);
+
+                if (!isFrontDoor) {
+                    const p1 = project(Math.cos(a1) * carR, cy - carH, Math.sin(a1) * carR);
+                    const p2 = project(Math.cos(a2) * carR, cy - carH, Math.sin(a2) * carR);
+                    const p3 = project(Math.cos(a2) * carR, cy + carH, Math.sin(a2) * carR);
+                    const p4 = project(Math.cos(a1) * carR, cy + carH, Math.sin(a1) * carR);
+
+                    // 투명 유리에 가까운 반투명 색상 및 은은한 실버 테두리 프레임
+                    drawQuad(p1, p2, p3, p4, 'rgba(240, 248, 255, 0.12)', 'rgba(255, 255, 255, 0.2)', 0.6);
+
+                    // 유리의 수직 접합부 결 및 미세 보강 세로선
+                    const slotCount = 3;
+                    for (let s = 1; s < slotCount; s++) {
+                        const ratio = s / slotCount;
+                        const angSlot = a1 + (a2 - a1) * ratio;
+
+                        const slotTop = project(Math.cos(angSlot) * carR, cy - carH + 1, Math.sin(angSlot) * carR);
+                        const slotBot = project(Math.cos(angSlot) * carR, cy + carH - 1, Math.sin(angSlot) * carR);
+
+                        // 은은한 화이트 반투명 반사 라인
+                        ctx.beginPath();
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                        ctx.lineWidth = 0.8;
+                        ctx.moveTo(slotTop.x, slotTop.y); ctx.lineTo(slotBot.x, slotBot.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+
+            // --- 5. 카 롤러 가이드 (카 상/하단 좌우 가이드 레일 접촉부에 배치) ---
+            drawRollerGuide(-carR, cy - carH, 0, true);
+            drawRollerGuide(carR, cy - carH, 0, false);
+            drawRollerGuide(-carR, cy + carH, 0, true);
+            drawRollerGuide(carR, cy + carH, 0, false);
+
+
+            // --- 6. 카 천장 & 바닥 메탈 캡 (Z > 0 뒷면 링) ---
+            draw3DRing(0, cy - carH, 0, carR, null, 'rgba(255, 255, 255, 0.35)', 1.0);
+            draw3DRing(0, cy + carH, 0, carR, null, 'rgba(255, 255, 255, 0.35)', 1.0);
+
+
+            // --- 7. 카 내부 조작 패널 (COP) ---
+            // A. 디스플레이 패널 (층수 표시)
+            const copAX1 = 44, copAX2 = 64, copAZ = -40;
+            const copAY1 = cy - carH + 30, copAY2 = cy - carH + 75;
+            const copAP1 = project(copAX1, copAY1, copAZ);
+            const copAP2 = project(copAX2, copAY1, copAZ);
+            const copAP3 = project(copAX2, copAY2, copAZ);
+            const copAP4 = project(copAX1, copAY2, copAZ);
+            
+            // 디스플레이 패널 베이스 (메탈 실버 브러시)
+            drawQuad(copAP1, copAP2, copAP3, copAP4, '#475569', '#64748b', 1.0);
+            
+            // 모퉁이 볼트
+            drawBoltHead(copAX1 + 2.5, copAY1 + 3, copAZ, '#94a3b8', '#334155');
+            drawBoltHead(copAX2 - 2.5, copAY1 + 3, copAZ, '#94a3b8', '#334155');
+            drawBoltHead(copAX1 + 2.5, copAY2 - 3, copAZ, '#94a3b8', '#334155');
+            drawBoltHead(copAX2 - 2.5, copAY2 - 3, copAZ, '#94a3b8', '#334155');
+
+            // LED 정보 표시 스크린
+            const scrY1 = copAY1 + 10, scrY2 = copAY2 - 10;
+            const scrP1 = project(copAX1 + 2, scrY1, copAZ - 1);
+            const scrP2 = project(copAX2 - 2, scrY1, copAZ - 1);
+            const scrP3 = project(copAX2 - 2, scrY2, copAZ - 1);
+            const scrP4 = project(copAX1 + 2, scrY2, copAZ - 1);
+            drawQuad(scrP1, scrP2, scrP3, scrP4, '#090d16', 'rgba(255, 255, 255, 0.15)', 0.5);
+
+            // 실시간 가상 12층 연동 층수 계산
+            const floorRatio = (travelAmplitude - elevatorY) / (travelAmplitude * 2);
+            const currentFloor = Math.round(1 + floorRatio * 11);
+
+            // 디스플레이 텍스트 렌더링 (레드 LED)
+            const scrPt = project((copAX1 + copAX2) / 2, (scrY1 + scrY2) / 2 + 3.0, copAZ - 1.5);
+            ctx.save();
+            ctx.shadowColor = 'rgba(239, 68, 68, 0.9)';
+            ctx.shadowBlur = 4.0;
+            ctx.font = "bold " + Math.round(10 * scrPt.scale) + "px 'Courier New', monospace";
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ef4444';
+            ctx.fillText(currentFloor + "F", scrPt.x, scrPt.y);
+            ctx.restore();
+
+            // B. 독립형 1~12층 및 기능 버튼 패널 (왼쪽 하단에 길게 배치)
+            const copBX1 = 18, copBX2 = 38, copBZ = -50;
+            const copBY1 = cy - carH + 18, copBY2 = cy + carH - 12;
+            const copBP1 = project(copBX1, copBY1, copBZ);
+            const copBP2 = project(copBX2, copBY1, copBZ);
+            const copBP3 = project(copBX2, copBY2, copBZ);
+            const copBP4 = project(copBX1, copBY2, copBZ);
+
+            // 버튼 패널 베이스
+            drawQuad(copBP1, copBP2, copBP3, copBP4, '#334155', '#475569', 1.0);
+
+            // 네 모퉁이 볼트
+            drawBoltHead(copBX1 + 2.5, copBY1 + 3, copBZ, '#64748b', '#1e293b');
+            drawBoltHead(copBX2 - 2.5, copBY1 + 3, copBZ, '#64748b', '#1e293b');
+            drawBoltHead(copBX1 + 2.5, copBY2 - 3, copBZ, '#64748b', '#1e293b');
+            drawBoltHead(copBX2 - 2.5, copBY2 - 3, copBZ, '#64748b', '#1e293b');
+
+            // 버튼 배치 루프
+            const btnRows = 8;
+            const btnStartY = copBY1 + 16;
+            const btnEndY = copBY2 - 16;
+            const rowGap = (btnEndY - btnStartY) / (btnRows - 1);
+
+            for (let r = 0; r < btnRows; r++) {
+                const btnY = btnStartY + r * rowGap;
+                const leftX = copBX1 + 4.5;
+                const rightX = copBX2 - 4.5;
+
+                let leftLabel = "", rightLabel = "";
+                let leftFloor = 0, rightFloor = 0;
+
+                // 2열 버튼 구성 (이미지 레퍼런스 기준)
+                if (r === 0) { leftLabel = "11"; rightLabel = "12"; leftFloor = 11; rightFloor = 12; }
+                else if (r === 1) { leftLabel = "9"; rightLabel = "10"; leftFloor = 9; rightFloor = 10; }
+                else if (r === 2) { leftLabel = "7"; rightLabel = "8"; leftFloor = 7; rightFloor = 8; }
+                else if (r === 3) { leftLabel = "5"; rightLabel = "6"; leftFloor = 5; rightFloor = 6; }
+                else if (r === 4) { leftLabel = "3"; rightLabel = "4"; leftFloor = 3; rightFloor = 4; }
+                else if (r === 5) { leftLabel = "1"; rightLabel = "2"; leftFloor = 1; rightFloor = 2; }
+                else if (r === 6) { leftLabel = "◀▶"; rightLabel = "▶◀"; } // 문열림, 문닫힘
+                else if (r === 7) { leftLabel = "❄"; rightLabel = "🔔"; } // 팬, 벨
+
+                // 좌측 열 버튼 렌더링
+                drawButton(leftX, btnY, copBZ, leftLabel, currentFloor === leftFloor);
+                // 우측 열 버튼 렌더링
+                drawButton(rightX, btnY, copBZ, rightLabel, currentFloor === rightFloor);
+            }
+
+            // 개별 버튼 렌더링용 내부 함수
+            function drawButton(bx, by, bz, label, isHighlighted) {
+                const btnPt = project(bx, by, bz - 0.5);
+                const btnR = 3.2;
+
+                ctx.save();
+                if (isHighlighted) {
+                    ctx.shadowColor = 'rgba(239, 68, 68, 0.95)';
+                    ctx.shadowBlur = 4.0;
+                    ctx.fillStyle = '#ef4444'; // 활성화된 LED 버튼
+                    ctx.strokeStyle = '#fca5a5';
+                } else {
+                    ctx.fillStyle = 'rgba(71, 85, 105, 0.9)'; // 비활성 메탈 버튼
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                }
+
+                // 3D 버튼 링
+                draw3DRing(bx, by, bz - 0.5, btnR, ctx.fillStyle, ctx.strokeStyle, 0.6);
+                ctx.restore();
+
+                // 버튼 기호 텍스트
+                ctx.font = "bold " + Math.round(btnPt.scale * 4.2) + "px Arial, sans-serif";
+                ctx.textAlign = 'center';
+                ctx.fillStyle = isHighlighted ? '#ffffff' : 'rgba(255, 255, 255, 0.8)';
+                ctx.fillText(label, btnPt.x, btnPt.y + 1.5 * btnPt.scale);
+            }
+
+
+            // --- 8. 샤프트 최상단 기계실 (Top Mechanical Room) ---
+            const topY = -480;
+
+            // X-브레이싱이 적용된 가로형 대형 기계 지지용 강철 트러스 프레임
+            draw3DTruss(-75, topY + 20, 0, 50, 24, 36, 'rgba(255, 255, 255, 0.45)', 1.0);
+            draw3DTruss(-25, topY + 20, 0, 50, 24, 36, 'rgba(255, 255, 255, 0.45)', 1.0);
+            draw3DTruss(25, topY + 20, 0, 50, 24, 36, 'rgba(255, 255, 255, 0.45)', 1.0);
+            draw3DTruss(75, topY + 20, 0, 50, 24, 36, 'rgba(255, 255, 255, 0.45)', 1.0);
+
+            // 권상기 기어/모터 (원통형 드럼)
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 1.0;
+            for (let czOffset = -15; czOffset <= 15; czOffset += 5) {
+                draw3DRing(0, topY + 20, czOffset, 16, '#1e293b', 'rgba(255,255,255,0.25)', 0.8);
+            }
+
+            // 대형 권상기 도르래 휠 (Pulley Wheels) 2개
+            draw3DWheelXY(-40, topY + 20, 0, 22, pulleyRotation, 'rgba(255, 255, 255, 0.75)', '#0f172a', 1.6);
+            draw3DWheelXY(40, topY + 20, 0, 22, -pulleyRotation, 'rgba(255, 255, 255, 0.75)', '#0f172a', 1.6);
+
+
+            // --- 9. 카 상단 트러스 및 소형 도르래 프레임 (Car Top Assembly) ---
+            // 카 천장 위의 3D 지지 트러스 프레임 (카 Y좌표 cy에 완벽 동기화)
+            const trussTopY = cy - carH - 30;
+
+            // 카 지붕 중앙의 트러스 지지대
+            draw3DTruss(-30, cy - carH - 15, 0, 30, 30, 24, 'rgba(255, 255, 255, 0.5)', 1.0);
+            draw3DTruss(30, cy - carH - 15, 0, 30, 30, 24, 'rgba(255, 255, 255, 0.5)', 1.0);
+
+            // 카 상단에 얹혀진 소형 도르래 휠 2개 (반대로 회전)
+            draw3DWheelXY(-30, trussTopY, 0, 12, -pulleyRotation * 1.5, 'rgba(255, 255, 255, 0.75)', '#0f172a', 1.2);
+            draw3DWheelXY(30, trussTopY, 0, 12, pulleyRotation * 1.5, 'rgba(255, 255, 255, 0.75)', '#0f172a', 1.2);
+
+
+            // --- 10. 다중 평행 와이어 로프 (Multiple Ropes) 묶음 ---
+            // 좌측: 샤프트 상단 좌측 휠 외측 (-62) -> 아래로 하강
+            drawRopeBundle(-62, topY + 20, 0, -62, height * 1.2, 0, 4, 2.5);
+            // 중앙 좌측: 샤프트 상단 좌측 휠 내측 (-18) -> 카 상단 좌측 휠 외측 (-42)
+            drawRopeBundle(-18, topY + 20, 0, -42, trussTopY, 0, 4, 2.5);
+            // 카 상단 수평 연결: 카 상단 좌측 휠 내측 (-18) -> 카 상단 우측 휠 내측 (18)
+            drawRopeBundle(-18, trussTopY, 0, 18, trussTopY, 0, 4, 2.5);
+            // 중앙 우측: 카 상단 우측 휠 외측 (42) -> 샤프트 상단 우측 휠 내측 (18)
+            drawRopeBundle(42, trussTopY, 0, 18, topY + 20, 0, 4, 2.5);
+            // 우측: 샤프트 상단 우측 휠 외측 (62) -> 카운터웨이트 프레임 중심
+            drawRopeBundle(62, topY + 20, 0, 0, counterweightY - cwH, cwZ, 4, 2.5);
+
+
+            // --- 11. 카 전면 투명 유리벽 (Z < 0 앞면) ---
+            const carLeftX = project(-carR, cy, 0).x;
+            const carRightX = project(carR, cy, 0).x;
+
+            // 통유리 느낌을 위한 수평 그라데이션 반사광 정의
+            const carGrad = ctx.createLinearGradient(carLeftX, 0, carRightX, 0);
+            carGrad.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+            carGrad.addColorStop(0.15, 'rgba(255, 255, 255, 0.0)');
+            carGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.0)');
+            carGrad.addColorStop(0.85, 'rgba(255, 255, 255, 0.25)'); // 강력한 화이트 반사광선
+            carGrad.addColorStop(1, 'rgba(255, 255, 255, 0.03)');
+
+            for (let i = 0; i < segments / 2; i++) {
+                // 앞쪽 절반 반원: Math.PI ~ Math.PI * 2
+                const a1 = Math.PI + (Math.PI / (segments / 2)) * i;
+                const a2 = Math.PI + (Math.PI / (segments / 2)) * (i + 1);
+
+                const p1 = project(Math.cos(a1) * carR, cy - carH, Math.sin(a1) * carR);
+                const p2 = project(Math.cos(a2) * carR, cy - carH, Math.sin(a2) * carR);
+                const p3 = project(Math.cos(a2) * carR, cy + carH, Math.sin(a2) * carR);
+                const p4 = project(Math.cos(a1) * carR, cy + carH, Math.sin(a1) * carR);
+
+                // 내부 실선을 없애 완전한 통유리로 묘사
+                drawQuad(p1, p2, p3, p4, carGrad, null);
+            }
+
+            // 카 앞벽 세로 도어 프레임 (유리 도어의 얇은 프레임 라인)
+            const doorAng = Math.PI * 1.5;
+            const doorP1 = project(Math.cos(doorAng) * carR, cy - carH, Math.sin(doorAng) * carR);
+            const doorP2 = project(Math.cos(doorAng) * carR, cy + carH, Math.sin(doorAng) * carR);
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 1.0;
+            ctx.moveTo(doorP1.x, doorP1.y); ctx.lineTo(doorP2.x, doorP2.y);
+            ctx.stroke();
+
+
+            // --- 12. 외부 주 구조 기둥 3개 (강철 크롬 마감) ---
+            const postAngles = [Math.PI * 0.25, Math.PI * 0.95, Math.PI * 1.55];
+            postAngles.forEach(ang => {
+                const px = Math.cos(ang) * (shaftR + 5);
+                const pz = Math.sin(ang) * (shaftR + 5);
+                const projTop = project(px, -height * 1.5, pz);
+                const projBot = project(px, height * 1.5, pz);
+
+                // 이미지와 동일하게 얇고 깨끗한 단선 화이트 기둥으로 단순화
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.lineWidth = 1.0 * projTop.scale;
+                ctx.moveTo(projTop.x, projTop.y); ctx.lineTo(projBot.x, projBot.y);
+                ctx.stroke();
+            });
+
+
+            // --- 13. 샤프트 전면 유리 및 보강용 격자 프레임망 (Z < 0 앞면) ---
+            for (let f = 0; f < floors.length - 1; f++) {
+                const y1 = floors[f], y2 = floors[f + 1];
+                for (let i = 0; i < segments / 2; i++) {
+                    const a1 = Math.PI + (Math.PI / (segments / 2)) * i;
+                    const a2 = Math.PI + (Math.PI / (segments / 2)) * (i + 1);
+                    const p1 = project(Math.cos(a1) * shaftR, y1, Math.sin(a1) * shaftR);
+                    const p2 = project(Math.cos(a2) * shaftR, y1, Math.sin(a2) * shaftR);
+                    const p3 = project(Math.cos(a2) * shaftR, y2, Math.sin(a2) * shaftR);
+                    const p4 = project(Math.cos(a1) * shaftR, y2, Math.sin(a1) * shaftR);
+
+                    // 외부 샤프트 전면용 은은한 선형 그라데이션 반사
+                    const shaftLeft = project(-shaftR, (y1 + y2) / 2, 0).x;
+                    const shaftRight = project(shaftR, (y1 + y2) / 2, 0).x;
+                    const shaftGrad = ctx.createLinearGradient(shaftLeft, 0, shaftRight, 0);
+                    shaftGrad.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
+                    shaftGrad.addColorStop(0.2, 'rgba(255, 255, 255, 0.0)');
+                    shaftGrad.addColorStop(0.8, 'rgba(255, 255, 255, 0.0)');
+                    shaftGrad.addColorStop(0.9, 'rgba(255, 255, 255, 0.16)');
+                    shaftGrad.addColorStop(1, 'rgba(255, 255, 255, 0.02)');
+
+                    // 내부 이음선은 숨김 (null)
+                    drawQuad(p1, p2, p3, p4, shaftGrad, null);
+                }
+            }
+
+            // 각 층(floors)의 얇고 깨끗한 가로 링 프레임
+            floors.forEach(y => {
+                draw3DRing(0, y, 0, shaftR + 5, null, 'rgba(255, 255, 255, 0.4)', 1.0);
+            });
+
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elevation - Enhanced 3D Glass Geometry</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+
+            background: radial-gradient(circle at 50% 40%, #7a7a7a 0%, #6f6f6f 100%);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <canvas id="elevatorCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('elevatorCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+        let centerX, centerY;
+
+        // 카메라 변수를 상태화합니다. (외부 뷰와 내부 1인칭 뷰 상태)
+        const extFov = 800, intFov = 380; // fov를 약간 줄여 내부 뷰를 가깝게 줌인
+        const extCameraZ = 350, intCameraZ = -82; // 카메라를 좀 더 카 안쪽으로 전진시켜 대상을 크게 포착
+        const extCameraY = -180; // 내부 뷰일 때는 elevatorY보다 살짝 위로 설정하여 지긋이 아래를 굽어보게 합니다.
+
+        let viewMode = 'exterior'; // 'exterior' 또는 'interior'
+        let transitionProgress = 0; // 0(외부)에서 1(내부)까지의 트랜지션 비율
+        let elevatorY = 0; // 실시간 엘리베이터 높이 전역화
+        let displayFloor = 1; // 층수 스크린에 표시되는 실시간/랜덤 층수
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            centerX = width / 2;
+            centerY = height / 2 - 10;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let time = 0;
+
+        // 3D 원근 투영 함수 (보간된 카메라 파라미터 적용)
+        function project(x, y, z) {
+            // 이징 공식 (Smoothstep) 적용
+            const t = transitionProgress * transitionProgress * (3 - 2 * transitionProgress);
+
+            const currentFov = extFov * (1 - t) + intFov * t;
+            const currentCameraZ = extCameraZ * (1 - t) + intCameraZ * t;
+            // 내부 뷰일 때는 눈높이를 카 중앙(elevatorY)보다 15px 위로 두어 1인칭 시각 확보
+            const currentCameraY = extCameraY * (1 - t) + (elevatorY - 15) * t;
+
+            const scale = currentFov / (currentFov + z + currentCameraZ);
+            return {
+                x: centerX + x * scale,
+                y: centerY + (y - currentCameraY) * scale,
+                scale: scale
+            };
+        }
+
+        function drawQuad(p1, p2, p3, p4, fillStyle, strokeStyle, lineWidth = 1) {
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.lineTo(p4.x, p4.y);
+            ctx.closePath();
+
+            if (fillStyle) {
+                ctx.fillStyle = fillStyle;
+                ctx.fill();
+            }
+            if (strokeStyle) {
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        const drawFace = drawQuad;
+
+        function draw3DRing(cx, cy, cz, r, fillStyle, strokeStyle, lineWidth = 1) {
+            ctx.beginPath();
+            const segments = 40; // 원형을 더 부드럽게
+            for (let i = 0; i <= segments; i++) {
+                const angle = (Math.PI * 2 / segments) * i;
+                const pt = project(cx + Math.cos(angle) * r, cy, cz + Math.sin(angle) * r);
+                if (i === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+            if (fillStyle) { ctx.fillStyle = fillStyle; ctx.fill(); }
+            if (strokeStyle) { ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.stroke(); }
+        }
+
+        // 육각/십자 볼트 헤드 그리기
+        function drawBoltHead(x, y, z, strokeColor, fillColor) {
+            const pt = project(x, y, z);
+            // 볼트 외경
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 2.2 * pt.scale, 0, Math.PI * 2);
+            ctx.fillStyle = fillColor || '#475569';
+            ctx.fill();
+            ctx.strokeStyle = strokeColor || '#94a3b8';
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+
+            // 내부 십자 나사선
+            ctx.beginPath();
+            ctx.moveTo(pt.x - 1.2 * pt.scale, pt.y);
+            ctx.lineTo(pt.x + 1.2 * pt.scale, pt.y);
+            ctx.moveTo(pt.x, pt.y - 1.2 * pt.scale);
+            ctx.lineTo(pt.x, pt.y + 1.2 * pt.scale);
+            ctx.strokeStyle = strokeColor || '#cbd5e1';
+            ctx.lineWidth = 0.5;
+            ctx.stroke();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+            time += 0.007;
+
+            // 트랜지션 애니메이션 업데이트
+            if (viewMode === 'interior') {
+                transitionProgress = Math.min(1.0, transitionProgress + 0.025);
+
+                // 내부 뷰인 동안 층수가 불규칙하고 동적으로 랜덤하게 계속 상승 (최대 100층)
+                if (transitionProgress > 0.8 && displayFloor < 100 && Math.random() < 0.025) {
+                    displayFloor += Math.floor(Math.random() * 2) + 1; // 1~2층씩 무작위 상승
+                    if (displayFloor > 100) displayFloor = 100;
+                }
+            } else {
+                transitionProgress = Math.max(0.0, transitionProgress - 0.025);
+            }
+
+            const travelAmplitude = height * 0.35;
+            elevatorY = Math.sin(time) * travelAmplitude; // 전역 변수 업데이트
+            const counterweightY = -elevatorY;
+            const pulleyRotation = time * 2.2;
+
+            const shaftR = 190;
+            const carR = 135;
+            const carH = 130;
+            const floors = [-520, -260, 0, 260, 520];
+            const segments = 32; // 곡면 분할을 늘려 더 자연스럽게 만듭니다.
+
+            // --- A. 뒷면 (샤프트 뒷유리 & 카 뒷유리) ---
+            for (let f = 0; f < floors.length - 1; f++) {
+                const y1 = floors[f], y2 = floors[f + 1];
+                for (let i = 0; i < segments / 2; i++) {
+                    const a1 = (Math.PI / (segments / 2)) * i;
+                    const a2 = (Math.PI / (segments / 2)) * (i + 1);
+                    const p1 = project(Math.cos(a1) * shaftR, y1, Math.sin(a1) * shaftR);
+                    const p2 = project(Math.cos(a2) * shaftR, y1, Math.sin(a2) * shaftR);
+                    const p3 = project(Math.cos(a2) * shaftR, y2, Math.sin(a2) * shaftR);
+                    const p4 = project(Math.cos(a1) * shaftR, y2, Math.sin(a1) * shaftR);
+                    // 선을 없애고 면(Fill)만 채워 뒷유리의 공간감을 형성
+                    drawQuad(p1, p2, p3, p4, 'rgba(255, 255, 255, 0.03)', null);
+                }
+            }
+
+            // 가이드 레일 (어두운 실버 처리하여 배경에 묻히게)
+            const railL1 = project(-shaftR * 0.9, -height * 1.5, shaftR * 0.3);
+            const railL2 = project(-shaftR * 0.9, height * 1.5, shaftR * 0.3);
+            ctx.beginPath(); ctx.strokeStyle = 'rgba(150, 160, 170, 0.6)'; ctx.lineWidth = 3;
+            ctx.moveTo(railL1.x, railL1.y); ctx.lineTo(railL2.x, railL2.y); ctx.stroke();
+
+            // 엘리베이터 카 뒷벽면 유리
+            const cy = elevatorY;
+            for (let i = 0; i < segments / 2; i++) {
+                const a1 = (Math.PI / (segments / 2)) * i;
+                const a2 = (Math.PI / (segments / 2)) * (i + 1);
+                const p1 = project(Math.cos(a1) * carR, cy - carH, Math.sin(a1) * carR);
+                const p2 = project(Math.cos(a2) * carR, cy - carH, Math.sin(a2) * carR);
+                const p3 = project(Math.cos(a2) * carR, cy + carH, Math.sin(a2) * carR);
+                const p4 = project(Math.cos(a1) * carR, cy + carH, Math.sin(a1) * carR);
+                drawQuad(p1, p2, p3, p4, 'rgba(220, 220, 220, 0.04)', null);
+            }
+
+            // --- B. 카 내부 통합형 조작 패널 (COP) ---
+            // 단일 긴 세로 메탈 플레이트 설계
+            const copX1 = 30, copX2 = 50, copZ = -44;
+            const copY1 = cy - carH + 24, copY2 = cy + carH - 12;
+            const copP1 = project(copX1, copY1, copZ);
+            const copP2 = project(copX2, copY1, copZ);
+            const copP3 = project(copX2, copY2, copZ);
+            const copP4 = project(copX1, copY2, copZ);
+
+            // 단일 패널 플레이트 베이스 (다크 실버 메탈 - 웜 그레이 계열)
+            drawQuad(copP1, copP2, copP3, copP4, '#3f3f3f', '#525252', 1.0);
+
+            // 네 모퉁이 볼트 (뉴트럴 그레이/다크 그레이)
+            drawBoltHead(copX1 + 2.5, copY1 + 3, copZ, '#737373', '#262626');
+            drawBoltHead(copX2 - 2.5, copY1 + 3, copZ, '#737373', '#262626');
+            drawBoltHead(copX1 + 2.5, copY2 - 3, copZ, '#737373', '#262626');
+            drawBoltHead(copX2 - 2.5, copY2 - 3, copZ, '#737373', '#262626');
+
+            // 1. 상단 디스플레이 매립 정보 스크린
+            const scrY1 = copY1 + 10, scrY2 = copY1 + 40;
+            const scrP1 = project(copX1 + 2, scrY1, copZ - 1);
+            const scrP2 = project(copX2 - 2, scrY1, copZ - 1);
+            const scrP3 = project(copX2 - 2, scrY2, copZ - 1);
+            const scrP4 = project(copX1 + 2, scrY2, copZ - 1);
+            drawQuad(scrP1, scrP2, scrP3, scrP4, '#090d16', 'rgba(255, 255, 255, 0.15)', 0.5);
+
+            // 실시간 가상 12층 연동 층수 계산
+            const floorRatio = (travelAmplitude - elevatorY) / (travelAmplitude * 2);
+            const currentFloor = Math.round(1 + floorRatio * 11);
+
+            // 외부 뷰 모드일 때는 층수를 실시간 높이와 동기화
+            if (viewMode === 'exterior') {
+                displayFloor = currentFloor;
+            }
+
+            // 디스플레이 텍스트 (레드 LED)
+            const scrPt = project((copX1 + copX2) / 2, (scrY1 + scrY2) / 2 + 3.0, copZ - 1.5);
+            ctx.save();
+            ctx.shadowColor = 'rgba(239, 68, 68, 0.9)';
+            ctx.shadowBlur = 4.0;
+            ctx.font = "bold " + Math.round(10 * scrPt.scale) + "px 'Courier New', monospace";
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ef4444';
+            ctx.fillText(displayFloor + "F", scrPt.x, scrPt.y);
+            ctx.restore();
+
+            // 2. 디스플레이 하단 2열 버튼 영역
+            const btnRows = 8;
+            const btnStartY = copY1 + 54; // 디스플레이 아래에서 시작
+            const btnEndY = copY2 - 16;
+            const rowGap = (btnEndY - btnStartY) / (btnRows - 1);
+
+            for (let r = 0; r < btnRows; r++) {
+                const btnY = btnStartY + r * rowGap;
+                const leftX = copX1 + 4.5;
+                const rightX = copX2 - 4.5;
+
+                let leftLabel = "", rightLabel = "";
+                let leftFloor = 0, rightFloor = 0;
+
+                // 2열 버튼 구성 (이미지 레퍼런스 및 1~12F 기준)
+                if (r === 0) { leftLabel = "11"; rightLabel = "12"; leftFloor = 11; rightFloor = 12; }
+                else if (r === 1) { leftLabel = "9"; rightLabel = "10"; leftFloor = 9; rightFloor = 10; }
+                else if (r === 2) { leftLabel = "7"; rightLabel = "8"; leftFloor = 7; rightFloor = 8; }
+                else if (r === 3) { leftLabel = "5"; rightLabel = "6"; leftFloor = 5; rightFloor = 6; }
+                else if (r === 4) { leftLabel = "3"; rightLabel = "4"; leftFloor = 3; rightFloor = 4; }
+                else if (r === 5) { leftLabel = "1"; rightLabel = "2"; leftFloor = 1; rightFloor = 2; }
+                else if (r === 6) { leftLabel = "◀▶"; rightLabel = "▶◀"; } // 문열림, 문닫힘
+                else if (r === 7) { leftLabel = "❄"; rightLabel = "🔔"; } // 팬, 벨
+
+                // 좌측 열 버튼 렌더링
+                drawButton(leftX, btnY, copZ, leftLabel, currentFloor === leftFloor);
+                // 우측 열 버튼 렌더링
+                drawButton(rightX, btnY, copZ, rightLabel, currentFloor === rightFloor);
+            }
+
+            // 개별 버튼 렌더링용 내부 함수
+            function drawButton(bx, by, bz, label, isHighlighted) {
+                const btnPt = project(bx, by, bz - 0.5);
+                const btnR = 3.2;
+
+                ctx.save();
+                if (isHighlighted) {
+                    ctx.shadowColor = 'rgba(239, 68, 68, 0.95)';
+                    ctx.shadowBlur = 4.0;
+                    ctx.fillStyle = '#ef4444'; // 활성화된 LED 버튼
+                    ctx.strokeStyle = '#fca5a5';
+                } else {
+                    ctx.fillStyle = 'rgba(82, 82, 82, 0.9)'; // 비활성 메탈 그레이 버튼
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                }
+
+                // 3D 버튼 링
+                draw3DRing(bx, by, bz - 0.5, btnR, ctx.fillStyle, ctx.strokeStyle, 0.6);
+                ctx.restore();
+
+                // 버튼 기호 텍스트
+                ctx.font = "bold " + Math.round(btnPt.scale * 4.2) + "px Arial, sans-serif";
+                ctx.textAlign = 'center';
+                ctx.fillStyle = isHighlighted ? '#ffffff' : 'rgba(255, 255, 255, 0.8)';
+                ctx.fillText(label, btnPt.x, btnPt.y + 1.5 * btnPt.scale);
+            }
+
+            // --- C. 상/하단 완전 불투명 메탈 캡 (가장 중요) ---
+            // 카 천장 (배경과 톤을 매칭한 중성 그레이)
+            ctx.fillStyle = '#737373';
+            ctx.strokeStyle = '#525252';
+            ctx.beginPath();
+            for (let i = 0; i <= segments; i++) {
+                const angle = (Math.PI * 2 / segments) * i;
+                const pt = project(Math.cos(angle) * (carR + 2), cy - carH, Math.sin(angle) * (carR + 2));
+                if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+
+            // 카 바닥 (배경 톤에 어울리는 다크 차콜)
+            ctx.fillStyle = '#404040';
+            ctx.strokeStyle = '#262626';
+            ctx.beginPath();
+            for (let i = 0; i <= segments; i++) {
+                const angle = (Math.PI * 2 / segments) * i;
+                const pt = project(Math.cos(angle) * (carR + 2), cy + carH, Math.sin(angle) * (carR + 2));
+                if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+
+            // --- D. 카 앞벽면 유리 (빛 반사 하이라이트) ---
+            // 내부 뷰로 진입할수록 유리 도어의 반사광을 서서히 약화시켜 밖의 배경이 깨끗하게 비치도록 연출
+            const glassAlphaMult = 1 - transitionProgress;
+
+            const carLeftX = project(-carR, cy, 0).x;
+            const carRightX = project(carR, cy, 0).x;
+            const carGrad = ctx.createLinearGradient(carLeftX, 0, carRightX, 0);
+            carGrad.addColorStop(0, 'rgba(255, 255, 255, ' + (0.4 * glassAlphaMult) + ')'); // 왼쪽 엣지 강한 반사
+            carGrad.addColorStop(0.2, 'rgba(255, 255, 255, 0.0)');
+            carGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.0)');
+            carGrad.addColorStop(0.85, 'rgba(255, 255, 255, ' + (0.5 * glassAlphaMult) + ')'); // 우측 스펙큘러 하이라이트
+            carGrad.addColorStop(1, 'rgba(255, 255, 255, ' + (0.1 * glassAlphaMult) + ')');
+
+            for (let i = 0; i < segments / 2; i++) {
+                const a1 = Math.PI + (Math.PI / (segments / 2)) * i;
+                const a2 = Math.PI + (Math.PI / (segments / 2)) * (i + 1);
+                const p1 = project(Math.cos(a1) * carR, cy - carH, Math.sin(a1) * carR);
+                const p2 = project(Math.cos(a2) * carR, cy - carH, Math.sin(a2) * carR);
+                const p3 = project(Math.cos(a2) * carR, cy + carH, Math.sin(a2) * carR);
+                const p4 = project(Math.cos(a1) * carR, cy + carH, Math.sin(a1) * carR);
+
+                // 불필요한 내부 세로 선(Wireframe)을 완전히 제거하여 통유리처럼 보이게 함
+                drawQuad(p1, p2, p3, p4, carGrad, null);
+            }
+
+            // 외부 기둥
+            const postAngles = [Math.PI * 0.25, Math.PI * 0.75];
+            postAngles.forEach(ang => {
+                const px = Math.cos(ang) * (shaftR + 5);
+                const pz = Math.sin(ang) * (shaftR + 5);
+                const projTop = project(px, -height * 1.5, pz);
+                const projBot = project(px, height * 1.5, pz);
+                ctx.beginPath();
+                ctx.strokeStyle = '#a3a3a3'; // 웜 그레이 계열 솔리드 메탈
+                ctx.lineWidth = 6 * projTop.scale;
+                ctx.moveTo(projTop.x, projTop.y); ctx.lineTo(projBot.x, projBot.y);
+                ctx.stroke();
+            });
+
+            // 샤프트 가로 보강용 금속 링
+            floors.forEach(y => {
+                draw3DRing(0, y, 0, shaftR + 5, null, 'rgba(220, 220, 220, 0.7)', 3);
+            });
+
+            requestAnimationFrame(draw);
+        }
+
+        // 클릭 이벤트 핸들러: 시점 전환 처리
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = (e.clientX - rect.left);
+            const mouseY = (e.clientY - rect.top);
+
+            if (viewMode === 'exterior') {
+                // 카의 3D 투영 중심 위치 구하기 (Z = 0 평면)
+                const carTopPt = project(0, elevatorY - 130, 0);
+                const carBotPt = project(0, elevatorY + 130, 0);
+
+                // 원통 반경 135의 투영 너비
+                const midPt = project(0, elevatorY, 0);
+                const halfW = 135 * midPt.scale;
+
+                // 마우스 클릭이 엘리베이터 카 영역 내부인지 충돌 판정
+                if (mouseX >= midPt.x - halfW && mouseX <= midPt.x + halfW &&
+                    mouseY >= carTopPt.y && mouseY <= carBotPt.y) {
+                    viewMode = 'interior';
+                    displayFloor = Math.floor(Math.random() * (100 - 12 + 1)) + 12; // 12이상 100이하 랜덤 층수 설정
+                }
+            } else {
+                // 내부 1인칭 뷰에서는 화면 아무 곳이나 누르면 외부 뷰로 부드럽게 줌아웃
+                viewMode = 'exterior';
+            }
+        });
+
+        draw();
+    </script>
+</body>
+
+</html>
